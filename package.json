@@ -1,11 +1,10 @@
 {
-  "name": "ipl-auction-server",
+  "name": "ipl-auction-app",
   "version": "1.0.0",
-  "description": "IPL Auction App",
+  "description": "IPL Auction Live App",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js",
-    "dev": "node index.js"
+    "start": "node index.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
