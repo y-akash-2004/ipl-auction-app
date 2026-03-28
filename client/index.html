@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>IPL Auction 2025 — Live Room</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+:root{
+  --gold:#f0c040;--gold2:#c9960c;
+  --bg:#08090f;--bg2:#0f1119;--bg3:#161825;--bg4:#1d2035;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.13);
+  --text:#dde1f0;--muted:#5a6180;
+  --green:#22c55e;--red:#ef4444;--orange:#f97316;--blue:#3b82f6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+h1,h2,h3,.num{font-family:'Rajdhani',sans-serif}
+button{cursor:pointer;font-family:'DM Sans',sans-serif}
+input,select{font-family:'DM Sans',sans-serif}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+
+/* SCREENS */
+#screen-lobby,#screen-auction,#screen-results{display:none;height:100%}
+#screen-lobby.show,#screen-auction.show,#screen-results.show{display:flex}
+
+/* ========== LOBBY ========== */
+#screen-lobby{
+  flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse 80% 60% at 50% 0%,rgba(240,192,64,0.08),transparent),var(--bg);
+  padding:2rem;gap:2rem;overflow-y:auto
+}
+.lobby-logo{text-align:center}
+.lobby-logo h1{font-size:52px;font-weight:700;color:var(--gold);letter-spacing:6px;line-height:1}
+.lobby-logo p{font-size:12px;color:var(--muted);letter-spacing:3px;margin-top:6px;text-transform:uppercase}
+.lobby-card{background:var(--bg2);border:0.5px solid var(--border2);border-radius:12px;padding:2rem;width:100%;max-width:500px}
+.lobby-card h2{font-size:20px;font-weight:600;color:var(--gold);margin-bottom:1.5rem;letter-spacing:1px}
+.form-row{margin-bottom:1rem}
+.form-row label{display:block;font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}
+.form-row input,.form-row select{width:100%;background:var(--bg3);border:0.5px solid var(--border2);border-radius:6px;padding:10px 12px;color:var(--text);font-size:14px;outline:none;transition:border 0.2s}
+.form-row input:focus,.form-row select:focus{border-color:var(--gold)}
+.form-row select option{background:var(--bg2)}
+.join-btn{width:100%;background:var(--gold);color:#0a0800;font-family:'Rajdhani',sans-serif;font-size:20px;font-weight:700;padding:12px;border:none;border-radius:6px;letter-spacing:2px;text-transform:uppercase;transition:all 0.2s;margin-top:0.5rem}
+.join-btn:hover{background:#fff}
+.lobby-rules{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:500px;width:100%}
+.rule-pill{background:var(--bg3);border:0.5px solid var(--border);border-radius:8px;padding:10px;text-align:center}
+.rule-pill .rv{font-size:20px;font-weight:700;color:var(--gold)}
+.rule-pill .rl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+.lobby-teams-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:500px;width:100%}
+.lobby-team-pill{background:var(--bg3);border:0.5px solid var(--border);border-radius:8px;padding:8px;text-align:center;font-size:12px}
+.lobby-team-pill .ta{font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700}
+.lobby-team-pill .tn{font-size:9px;color:var(--muted);margin-top:2px;line-height:1.2}
+.lobby-online{max-width:500px;width:100%;background:var(--bg2);border:0.5px solid var(--border);border-radius:8px;padding:12px}
+.lobby-online h3{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:8px}
+.user-chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg3);border:0.5px solid var(--border2);border-radius:20px;padding:4px 10px;font-size:12px;margin:3px}
+.user-chip .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+
+/* ========== AUCTION SCREEN ========== */
+#screen-auction{flex-direction:column}
+.auc-header{background:var(--bg2);border-bottom:0.5px solid var(--border);padding:8px 16px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:12px}
+.auc-brand{font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;color:var(--gold);letter-spacing:2px;white-space:nowrap}
+.auc-header-stats{display:flex;gap:16px;font-size:12px;color:var(--muted)}
+.auc-header-stats span b{color:var(--text);font-weight:500}
+.auc-status-badge{padding:3px 10px;border-radius:20px;font-size:11px;font-weight:500;letter-spacing:1px}
+.auc-status-badge.live{background:rgba(34,197,94,0.15);color:var(--green);border:0.5px solid rgba(34,197,94,0.3)}
+.auc-status-badge.paused{background:rgba(249,115,22,0.15);color:var(--orange);border:0.5px solid rgba(249,115,22,0.3)}
+.auc-status-badge.lobby{background:rgba(90,97,128,0.2);color:var(--muted);border:0.5px solid var(--border)}
+.auc-status-badge.done{background:rgba(240,192,64,0.15);color:var(--gold);border:0.5px solid rgba(240,192,64,0.3)}
+.auc-body{display:grid;grid-template-columns:240px 1fr 260px;flex:1;overflow:hidden}
+
+/* LEFT — TEAMS */
+.teams-col{background:var(--bg2);border-right:0.5px solid var(--border);overflow-y:auto;padding:10px 8px}
+.col-title{font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;padding:4px 6px 8px;font-weight:500}
+.team-card{background:var(--bg3);border:0.5px solid var(--border);border-radius:8px;padding:9px 10px;margin-bottom:6px;position:relative;overflow:hidden;transition:border 0.2s}
+.team-card.bidding{border-color:var(--gold);animation:pulse-gold 0.6s ease}
+@keyframes pulse-gold{0%,100%{box-shadow:0 0 0 0 rgba(240,192,64,0.4)}50%{box-shadow:0 0 0 6px rgba(240,192,64,0)}}
+.team-card-bar{position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:2px 0 0 2px}
+.tc-top{display:flex;align-items:center;justify-content:space-between}
+.tc-abbr{font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:700}
+.tc-squad{font-size:10px;color:var(--muted)}
+.tc-purse{font-size:12px;font-weight:500;color:var(--green);margin-top:3px}
+.tc-purse-bar{height:3px;background:var(--bg4);border-radius:2px;margin-top:5px;overflow:hidden}
+.tc-purse-fill{height:100%;border-radius:2px;background:var(--green);transition:width 0.5s}
+.tc-purse-fill.warn{background:var(--orange)}
+.tc-purse-fill.low{background:var(--red)}
+.tc-os{font-size:10px;color:var(--muted);margin-top:3px}
+.tc-my-badge{font-size:9px;background:rgba(240,192,64,0.15);color:var(--gold);border:0.5px solid rgba(240,192,64,0.3);padding:1px 6px;border-radius:10px;margin-left:6px}
+
+/* CENTER — MAIN */
+.main-col{display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.no-player-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted)}
+.no-player-state .big-icon{font-size:64px;opacity:0.3}
+.player-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem;gap:1rem;position:relative}
+
+/* TIMER RING */
+.timer-wrap{position:relative;width:100px;height:100px;flex-shrink:0}
+.timer-svg{width:100%;height:100%;transform:rotate(-90deg)}
+.timer-track{fill:none;stroke:var(--bg3);stroke-width:6}
+.timer-fill{fill:none;stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset 1s linear,stroke 0.5s}
+.timer-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Rajdhani',sans-serif;font-size:28px;font-weight:700}
+
+/* PLAYER CARD */
+.player-showcase{background:linear-gradient(160deg,#0d0e18,#141729);border:0.5px solid var(--border2);border-radius:12px;padding:1.5rem;text-align:center;width:100%;max-width:400px;position:relative;overflow:hidden}
+.player-showcase::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(240,192,64,0.06),transparent 60%)}
+.player-role-badge{display:inline-block;padding:3px 12px;border-radius:20px;font-size:11px;font-weight:500;letter-spacing:1px;margin-bottom:10px}
+.player-name{font-family:'Rajdhani',sans-serif;font-size:32px;font-weight:700;color:var(--gold);letter-spacing:1px;line-height:1.1}
+.player-country{font-size:13px;color:var(--muted);margin-top:4px}
+.player-overseas-badge{display:inline-block;background:rgba(59,130,246,0.15);color:#7dd3fc;border:0.5px solid rgba(59,130,246,0.3);border-radius:20px;font-size:10px;padding:2px 8px;margin-top:6px}
+.player-base{margin-top:12px;font-size:12px;color:var(--muted)}
+.player-base span{color:var(--text);font-weight:500}
+
+/* BID DISPLAY */
+.bid-display{text-align:center}
+.bid-label{font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase}
+.bid-amount{font-family:'Rajdhani',sans-serif;font-size:48px;font-weight:700;color:var(--gold);line-height:1;transition:all 0.2s}
+.bid-amount.bump{animation:bid-bump 0.3s ease}
+@keyframes bid-bump{0%{transform:scale(1)}50%{transform:scale(1.12);color:#fff}100%{transform:scale(1)}}
+.bid-team{font-size:13px;margin-top:4px}
+.bid-team-name{font-weight:500}
+
+/* BID BUTTONS */
+.bid-controls{display:flex;flex-direction:column;gap:8px;width:100%;max-width:400px}
+.bid-increments{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.inc-btn{background:var(--bg3);border:0.5px solid var(--border2);border-radius:6px;padding:9px 4px;font-size:12px;font-weight:500;color:var(--text);transition:all 0.15s}
+.inc-btn:hover{background:var(--bg4);border-color:var(--gold);color:var(--gold)}
+.inc-btn:disabled{opacity:0.35;cursor:not-allowed}
+.custom-bid-row{display:flex;gap:6px}
+.custom-bid-input{flex:1;background:var(--bg3);border:0.5px solid var(--border2);border-radius:6px;padding:8px 12px;color:var(--text);font-size:13px;outline:none}
+.custom-bid-input:focus{border-color:var(--gold)}
+.custom-bid-btn{background:var(--gold);color:#0a0800;font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:700;padding:8px 18px;border:none;border-radius:6px;letter-spacing:1px;transition:all 0.15s}
+.custom-bid-btn:hover{background:#fff}
+.custom-bid-btn:disabled{opacity:0.4;cursor:not-allowed}
+.viewer-info{background:var(--bg3);border:0.5px solid var(--border);border-radius:6px;padding:10px 14px;font-size:12px;color:var(--muted);text-align:center}
+
+/* ADMIN CONTROLS */
+.admin-bar{background:var(--bg2);border-top:0.5px solid var(--border);padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.admin-btn{padding:7px 16px;border-radius:6px;font-size:12px;font-weight:500;border:0.5px solid var(--border2);background:var(--bg3);color:var(--text);letter-spacing:0.5px;transition:all 0.15s}
+.admin-btn:hover{background:var(--bg4)}
+.admin-btn.primary{background:var(--green);color:#001a0a;border-color:var(--green)}
+.admin-btn.primary:hover{background:#16a34a}
+.admin-btn.danger{background:rgba(239,68,68,0.15);color:var(--red);border-color:rgba(239,68,68,0.3)}
+.admin-btn.danger:hover{background:rgba(239,68,68,0.25)}
+.admin-btn.warning{background:rgba(249,115,22,0.15);color:var(--orange);border-color:rgba(249,115,22,0.3)}
+.admin-btn.warning:hover{background:rgba(249,115,22,0.25)}
+.admin-btn.gold{background:rgba(240,192,64,0.15);color:var(--gold);border-color:rgba(240,192,64,0.3)}
+.admin-btn.gold:hover{background:rgba(240,192,64,0.25)}
+.admin-btn:disabled{opacity:0.4;cursor:not-allowed}
+
+/* RIGHT — LOG */
+.log-col{background:var(--bg2);border-left:0.5px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.log-tabs{display:flex;border-bottom:0.5px solid var(--border);flex-shrink:0}
+.log-tab{flex:1;padding:8px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);background:transparent;border:none;border-bottom:2px solid transparent;transition:all 0.15s}
+.log-tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+.log-tab:hover:not(.active){color:var(--text)}
+.log-panel,.squad-panel{flex:1;overflow-y:auto;padding:10px}
+.log-panel{display:none}.log-panel.active{display:block}
+.squad-panel{display:none}.squad-panel.active{display:block}
+.log-entry{padding:7px 0;border-bottom:0.5px solid var(--border);font-size:12px;line-height:1.4}
+.log-entry:last-child{border-bottom:none}
+.log-entry .le-msg{color:var(--text)}
+.log-entry .le-time{font-size:10px;color:var(--muted);margin-top:2px}
+.log-entry.log-sold .le-msg{color:var(--green)}
+.log-entry.log-unsold .le-msg{color:var(--red)}
+.log-entry.log-bid .le-msg b{font-weight:500}
+.log-entry.log-system .le-msg{color:var(--muted);font-style:italic}
+.squad-team-section{margin-bottom:14px}
+.squad-team-header{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.squad-team-abbr{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700}
+.squad-player-row{display:flex;align-items:center;justify-content:space-between;padding:4px 6px;background:var(--bg3);border-radius:4px;margin-bottom:3px;font-size:11px}
+.squad-player-name{color:var(--text)}
+.squad-player-role{color:var(--muted);font-size:10px}
+.squad-player-price{color:var(--green);font-weight:500}
+.squad-empty{font-size:11px;color:var(--muted);padding:4px 6px;font-style:italic}
+
+/* SOLD / UNSOLD OVERLAY */
+.sold-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:100;pointer-events:none;opacity:0;transition:opacity 0.3s}
+.sold-overlay.show{opacity:1;pointer-events:all}
+.sold-overlay-bg{position:absolute;inset:0;background:rgba(0,0,0,0.85)}
+.sold-banner{position:relative;z-index:1;text-align:center;animation:sold-in 0.4s cubic-bezier(0.175,0.885,0.32,1.275)}
+@keyframes sold-in{from{transform:scale(0.4) rotate(-5deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+.sold-hammer{font-size:80px;display:block;margin-bottom:12px}
+.sold-title{font-family:'Rajdhani',sans-serif;font-size:64px;font-weight:700;letter-spacing:6px;line-height:1}
+.sold-title.sold{color:var(--green)}
+.sold-title.unsold{color:var(--red)}
+.sold-player{font-family:'Rajdhani',sans-serif;font-size:28px;color:var(--gold);margin-top:4px}
+.sold-details{font-size:16px;color:var(--text);margin-top:8px;opacity:0.8}
+.confetti-wrap{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.conf{position:absolute;width:8px;height:8px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{0%{transform:translateY(-20px) rotate(0deg);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:0}}
+
+/* RESULTS SCREEN */
+#screen-results{flex-direction:column;overflow-y:auto;padding:2rem;background:var(--bg);gap:1.5rem;align-items:center}
+.results-title{font-family:'Rajdhani',sans-serif;font-size:40px;font-weight:700;color:var(--gold);letter-spacing:4px;text-align:center}
+.results-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem;width:100%;max-width:1200px}
+.result-team-card{background:var(--bg2);border:0.5px solid var(--border);border-radius:10px;padding:1rem;overflow:hidden;position:relative}
+.result-team-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px}
+.result-team-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.result-team-abbr{font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700}
+.result-purse-left{font-size:12px;color:var(--green)}
+.result-player-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:0.5px solid var(--border);font-size:12px}
+.result-player-row:last-child{border-bottom:none}
+.role-pill{font-size:9px;padding:1px 6px;border-radius:10px;font-weight:500}
+.role-BAT{background:rgba(34,197,94,0.15);color:#86efac}
+.role-BOWL{background:rgba(239,68,68,0.15);color:#fca5a5}
+.role-AR{background:rgba(59,130,246,0.15);color:#93c5fd}
+.role-WK{background:rgba(249,115,22,0.15);color:#fdba74}
+.results-back-btn{background:var(--gold);color:#0a0800;font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;padding:10px 32px;border:none;border-radius:6px;letter-spacing:2px;cursor:pointer}
+.results-back-btn:hover{background:#fff}
+
+/* TOAST */
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--bg3);border:0.5px solid var(--border2);border-radius:8px;padding:10px 18px;font-size:13px;z-index:200;opacity:0;transition:opacity 0.3s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1}
+.toast.error{border-color:rgba(239,68,68,0.4);color:var(--red)}
+.toast.success{border-color:rgba(34,197,94,0.4);color:var(--green)}
+
+/* Users panel in lobby */
+.conn-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:4px;vertical-align:middle}
+
+@media(max-width:900px){
+  .auc-body{grid-template-columns:1fr}
+  .teams-col,.log-col{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== LOBBY ===== -->
+<div id="screen-lobby" class="show">
+  <div class="lobby-logo">
+    <h1>IPL AUCTION</h1>
+    <p>2025 · Live Multiplayer Room</p>
+  </div>
+
+  <div class="lobby-rules">
+    <div class="rule-pill"><div class="rv">10</div><div class="rl">Teams</div></div>
+    <div class="rule-pill"><div class="rv">₹120Cr</div><div class="rl">Purse</div></div>
+    <div class="rule-pill"><div class="rv">60</div><div class="rl">Players</div></div>
+    <div class="rule-pill"><div class="rv">25</div><div class="rl">Max Squad</div></div>
+    <div class="rule-pill"><div class="rv">8</div><div class="rl">Overseas Cap</div></div>
+    <div class="rule-pill"><div class="rv">Live</div><div class="rl">Real-time Bids</div></div>
+  </div>
+
+  <div class="lobby-card">
+    <h2>JOIN THE AUCTION ROOM</h2>
+    <div class="form-row">
+      <label>Your Name</label>
+      <input id="inp-name" type="text" placeholder="e.g. Sourav Ganguly" maxlength="30">
+    </div>
+    <div class="form-row">
+      <label>Join As</label>
+      <select id="inp-role">
+        <option value="owner">Team Owner (can bid)</option>
+        <option value="admin">Admin / Auctioneer (controls auction)</option>
+        <option value="viewer">Viewer (watch only)</option>
+      </select>
+    </div>
+    <div class="form-row" id="team-row">
+      <label>Select Your Team</label>
+      <select id="inp-team">
+        <option value="">— Choose a team —</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>Server URL</label>
+      <input id="inp-server" type="text" value="http://localhost:3000" placeholder="http://localhost:3000">
+    </div>
+    <button class="join-btn" onclick="joinRoom()">ENTER AUCTION ROOM →</button>
+  </div>
+
+  <div class="lobby-online" id="lobby-online" style="display:none">
+    <h3><span class="conn-dot"></span>Connected Users</h3>
+    <div id="lobby-users-list"></div>
+  </div>
+
+  <div class="lobby-teams-grid" id="lobby-teams-grid"></div>
+</div>
+
+<!-- ===== AUCTION ===== -->
+<div id="screen-auction">
+  <div class="auc-header">
+    <div class="auc-brand">🏏 IPL AUCTION 2025</div>
+    <div class="auc-header-stats">
+      <span>Sold: <b id="h-sold">0</b></span>
+      <span>Unsold: <b id="h-unsold">0</b></span>
+      <span>Remaining: <b id="h-remaining">60</b></span>
+      <span id="h-my-team" style="color:var(--gold)"></span>
+    </div>
+    <div id="auc-status-badge" class="auc-status-badge lobby">LOBBY</div>
+  </div>
+
+  <div class="auc-body">
+    <!-- LEFT: TEAMS -->
+    <div class="teams-col">
+      <div class="col-title">Franchises</div>
+      <div id="teams-list"></div>
+    </div>
+
+    <!-- CENTER: MAIN STAGE -->
+    <div class="main-col">
+      <div id="no-player" class="no-player-state" style="flex:1;display:flex">
+        <div class="big-icon">🏟</div>
+        <div style="font-size:16px">Waiting for auction to start...</div>
+        <div style="font-size:13px;color:var(--muted)">Admin will begin when all teams are ready</div>
+      </div>
+
+      <div id="player-stage" class="player-stage" style="display:none">
+        <!-- Timer -->
+        <div class="timer-wrap">
+          <svg class="timer-svg" viewBox="0 0 100 100">
+            <circle class="timer-track" cx="50" cy="50" r="44"/>
+            <circle class="timer-fill" id="timer-ring" cx="50" cy="50" r="44"
+              stroke-dasharray="276.46" stroke-dashoffset="0" stroke="#f0c040"/>
+          </svg>
+          <div class="timer-text" id="timer-text">—</div>
+        </div>
+
+        <!-- Player Card -->
+        <div class="player-showcase">
+          <div class="player-role-badge" id="player-role-badge">BAT</div>
+          <div class="player-name" id="player-name">—</div>
+          <div class="player-country" id="player-country">—</div>
+          <div id="player-overseas-wrap" style="margin-top:6px;display:none">
+            <span class="player-overseas-badge">🌍 Overseas Player</span>
+          </div>
+          <div class="player-base" style="margin-top:10px">Base Price: <span id="player-base">—</span></div>
+        </div>
+
+        <!-- Bid Display -->
+        <div class="bid-display">
+          <div class="bid-label">CURRENT BID</div>
+          <div class="bid-amount" id="bid-amount">—</div>
+          <div class="bid-team" id="bid-team-name" style="color:var(--muted)">No bids yet</div>
+        </div>
+
+        <!-- Bid Controls -->
+        <div class="bid-controls" id="bid-controls" style="display:none">
+          <div class="bid-increments" id="bid-increments"></div>
+          <div class="custom-bid-row">
+            <input class="custom-bid-input" id="custom-bid-val" type="number" placeholder="Custom amount (in Lakhs)">
+            <button class="custom-bid-btn" onclick="placeCustomBid()">BID ↑</button>
+          </div>
+        </div>
+        <div class="viewer-info" id="viewer-info" style="display:none">
+          👁 You are watching as a viewer
+        </div>
+      </div>
+
+      <!-- Admin Controls -->
+      <div class="admin-bar" id="admin-bar" style="display:none">
+        <button class="admin-btn primary" id="btn-start" onclick="emit('start_auction')">▶ Start Auction</button>
+        <button class="admin-btn warning" id="btn-pause" onclick="emit('pause_auction')" disabled>⏸ Pause</button>
+        <button class="admin-btn warning" id="btn-resume" onclick="emit('resume_auction')" style="display:none">▶ Resume</button>
+        <button class="admin-btn" id="btn-next" onclick="emit('next_player')" disabled>⏭ Skip Player</button>
+        <button class="admin-btn gold" id="btn-sold" onclick="emit('mark_sold')" disabled>🔨 Mark Sold</button>
+        <button class="admin-btn danger" id="btn-unsold" onclick="emit('mark_unsold')" disabled>✕ Mark Unsold</button>
+        <button class="admin-btn danger" id="btn-reset" onclick="confirmReset()">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: LOG + SQUADS -->
+    <div class="log-col">
+      <div class="log-tabs">
+        <button class="log-tab active" onclick="switchTab('log',this)">Live Log</button>
+        <button class="log-tab" onclick="switchTab('squad',this)">Squads</button>
+        <button class="log-tab" onclick="switchTab('users',this)">Users</button>
+      </div>
+      <div class="log-panel active" id="panel-log"></div>
+      <div class="squad-panel" id="panel-squad"></div>
+      <div class="squad-panel" id="panel-users" style="font-size:12px;padding:10px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== RESULTS ===== -->
+<div id="screen-results">
+  <div class="results-title">🏆 AUCTION COMPLETE</div>
+  <div class="results-grid" id="results-grid"></div>
+  <button class="results-back-btn" onclick="confirmReset()">↺ New Auction</button>
+</div>
+
+<!-- SOLD OVERLAY -->
+<div class="sold-overlay" id="sold-overlay">
+  <div class="sold-overlay-bg"></div>
+  <div class="confetti-wrap" id="confetti-wrap"></div>
+  <div class="sold-banner">
+    <span class="sold-hammer" id="sold-hammer">🔨</span>
+    <div class="sold-title" id="sold-title">SOLD!</div>
+    <div class="sold-player" id="sold-player-name"></div>
+    <div class="sold-details" id="sold-details"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+let socket = null;
+let myRole = null;
+let myTeamId = null;
+let myName = null;
+let state = null;
+let timerMax = 20;
+let activePanelTab = 'log';
+
+const TEAMS_META = [
+  {id:'csk',abbr:'CSK',color:'#f0c040',name:'Chennai Super Kings'},
+  {id:'mi', abbr:'MI', color:'#2196f3',name:'Mumbai Indians'},
+  {id:'rcb',abbr:'RCB',color:'#e53935',name:'Royal Challengers Bengaluru'},
+  {id:'kkr',abbr:'KKR',color:'#9c27b0',name:'Kolkata Knight Riders'},
+  {id:'dc', abbr:'DC', color:'#1e88e5',name:'Delhi Capitals'},
+  {id:'srh',abbr:'SRH',color:'#f4511e',name:'Sunrisers Hyderabad'},
+  {id:'rr', abbr:'RR', color:'#e91e8c',name:'Rajasthan Royals'},
+  {id:'pbks',abbr:'PBKS',color:'#e53935',name:'Punjab Kings'},
+  {id:'lsg',abbr:'LSG',color:'#8bc34a',name:'Lucknow Super Giants'},
+  {id:'gt', abbr:'GT', color:'#5c6bc0',name:'Gujarat Titans'},
+];
+
+function teamMeta(id){ return TEAMS_META.find(t=>t.id===id)||{abbr:id,color:'#888',name:id}; }
+function fmtL(val){ if(val>=100) return `₹${(val/100).toFixed(2)}Cr`; return `₹${val}L`; }
+function fmtTime(iso){ const d=new Date(iso); return d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+
+// ---- LOBBY ----
+function populateLobbyTeams(){
+  const sel = document.getElementById('inp-team');
+  const grid = document.getElementById('lobby-teams-grid');
+  sel.innerHTML = '<option value="">— Choose a team —</option>';
+  grid.innerHTML = '';
+  TEAMS_META.forEach(t => {
+    const opt = document.createElement('option');
+    opt.value = t.id; opt.textContent = `${t.abbr} — ${t.name}`;
+    sel.appendChild(opt);
+    const pill = document.createElement('div');
+    pill.className = 'lobby-team-pill';
+    pill.innerHTML = `<div class="ta" style="color:${t.color}">${t.abbr}</div><div class="tn">${t.name}</div>`;
+    grid.appendChild(pill);
+  });
+}
+
+document.getElementById('inp-role').addEventListener('change', function(){
+  document.getElementById('team-row').style.display = this.value === 'owner' ? '' : 'none';
+});
+
+function joinRoom(){
+  const name = document.getElementById('inp-name').value.trim();
+  const role = document.getElementById('inp-role').value;
+  const teamId = document.getElementById('inp-team').value;
+  const server = document.getElementById('inp-server').value.trim() || 'http://localhost:3000';
+  if (!name){ showToast('Enter your name!','error'); return; }
+  if (role==='owner' && !teamId){ showToast('Select a team!','error'); return; }
+
+  myRole = role; myTeamId = teamId||null; myName = name;
+
+  socket = io(server, { transports: ['websocket','polling'] });
+
+  socket.on('connect', () => {
+    socket.emit('join', { name, teamId: myTeamId, role });
+  });
+
+  socket.on('connect_error', () => {
+    showToast('Cannot connect to server. Is it running?','error');
+  });
+
+  socket.on('join_result', (r) => {
+    if (r.error){ showToast(r.error,'error'); socket.disconnect(); return; }
+    showScreen('auction');
+    document.getElementById('h-my-team').textContent = myRole==='admin'?'ADMIN': myTeamId? `MY TEAM: ${teamMeta(myTeamId).abbr}` : 'VIEWER';
+    if (myRole==='admin') document.getElementById('admin-bar').style.display='flex';
+    if (myRole==='viewer') document.getElementById('viewer-info').style.display='';
+    showToast(`Joined as ${name} (${role})`,'success');
+  });
+
+  socket.on('state_sync', (s) => { state=s; applyState(s); });
+  socket.on('teams_updated', (teams) => { if(state){state.teams=teams;} renderTeams(teams); renderSquads(teams); });
+  socket.on('users_updated', (users) => { renderUsers(users); renderLobbyUsers(users); });
+  socket.on('auction_started', (s) => { state=s; applyState(s); setStatusBadge('LIVE'); enableAdminBtns(true); showToast('🔨 Auction started!','success'); });
+  socket.on('auction_paused',  (s) => { setStatusBadge('PAUSED'); showPauseResume(true); showToast('⏸ Auction paused'); });
+  socket.on('auction_resumed', (s) => { setStatusBadge('LIVE');  showPauseResume(false); showToast('▶ Resumed'); });
+  socket.on('auction_reset',   (s) => { state=s; applyState(s); showScreen('auction'); });
+  socket.on('auction_completed',(s) => { state=s; setStatusBadge('DONE'); showResults(s); });
+
+  socket.on('player_changed', (data) => {
+    renderPlayer(data.player);
+    setBid(data.currentBid, null, data.player);
+    renderBidIncrements(data.currentBid);
+    document.getElementById('no-player').style.display='none';
+    document.getElementById('player-stage').style.display='flex';
+    if(myRole==='admin'){
+      document.getElementById('btn-sold').disabled=false;
+      document.getElementById('btn-unsold').disabled=false;
+      document.getElementById('btn-next').disabled=false;
+    }
+    timerMax=20;
+  });
+
+  socket.on('bid_updated', (data) => {
+    setBid(data.currentBid, data.team, null);
+    renderBidIncrements(data.currentBid);
+    renderTeams(state?.teams);
+    flashTeam(data.team.id);
+  });
+
+  socket.on('timer_updated', (data) => {
+    updateTimer(data.seconds);
+  });
+
+  socket.on('player_sold', (data) => {
+    showSoldOverlay(data.player, data.team, data.price, false);
+    if(state) { const t=state.teams.find(x=>x.id===data.team.id); if(t){t.purse=data.team.purse;t.squad=data.team.squad;t.overseasCount=data.team.overseasCount;} }
+    updateHeaderCounts();
+  });
+
+  socket.on('player_unsold', (data) => {
+    showSoldOverlay(data.player, null, 0, true);
+    updateHeaderCounts();
+  });
+
+  socket.on('log_event', (entry) => { prependLog(entry); });
+  socket.on('bid_result', (r) => { if(r.error) showToast(r.error,'error'); });
+  socket.on('action_result', (r) => { if(r.error) showToast(r.error,'error'); });
+}
+
+function emit(ev, data={}){ if(socket) socket.emit(ev,data); }
+
+function applyState(s){
+  renderTeams(s.teams);
+  renderSquads(s.teams);
+  renderUsers(s.connectedUsers||[]);
+  if(s.status==='LIVE') setStatusBadge('LIVE');
+  else if(s.status==='PAUSED') setStatusBadge('PAUSED');
+  else if(s.status==='COMPLETED') { setStatusBadge('DONE'); showResults(s); return; }
+  else setStatusBadge('LOBBY');
+  if(s.currentPlayer){
+    renderPlayer(s.currentPlayer);
+    setBid(s.currentBid, s.currentBidTeamId?{id:s.currentBidTeamId,...teamMeta(s.currentBidTeamId)}:null, s.currentPlayer);
+    renderBidIncrements(s.currentBid);
+    document.getElementById('no-player').style.display='none';
+    document.getElementById('player-stage').style.display='flex';
+    updateTimer(s.timerSeconds||0);
+    if(s.status==='LIVE' && myRole==='owner') enableBidControls(true);
+  }
+  updateHeaderCounts();
+  if(s.logs) s.logs.slice().reverse().forEach(e=>prependLog(e));
+  if(myRole==='admin' && s.status==='LIVE') enableAdminBtns(true);
+  if(s.status==='PAUSED') showPauseResume(true);
+}
+
+function renderTeams(teams){
+  if(!teams) return;
+  const el = document.getElementById('teams-list');
+  el.innerHTML = teams.map(t => {
+    const pct = (t.purse/12000)*100;
+    const fillClass = pct<20?'low':pct<40?'warn':'';
+    const isMe = t.id===myTeamId;
+    const isBidding = state&&state.currentBidTeamId===t.id;
+    return `<div class="team-card ${isBidding?'bidding':''}" id="tc-${t.id}">
+      <div class="team-card-bar" style="background:${teamMeta(t.id).color}"></div>
+      <div class="tc-top">
+        <span class="tc-abbr" style="color:${teamMeta(t.id).color}">${t.abbr}${isMe?'<span class="tc-my-badge">YOU</span>':''}</span>
+        <span class="tc-squad">${t.squad.length}/25</span>
+      </div>
+      <div class="tc-purse">${fmtL(t.purse)} left</div>
+      <div class="tc-purse-bar"><div class="tc-purse-fill ${fillClass}" style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="tc-os">Overseas: ${t.overseasCount}/8</div>
+    </div>`;
+  }).join('');
+}
+
+function flashTeam(tid){
+  const el=document.getElementById('tc-'+tid);
+  if(el){el.classList.add('bidding');setTimeout(()=>el.classList.remove('bidding'),800);}
+}
+
+function renderPlayer(p){
+  const roleColors={BAT:'#86efac',BOWL:'#fca5a5',AR:'#93c5fd',WK:'#fdba74'};
+  const roleBg={BAT:'rgba(34,197,94,0.15)',BOWL:'rgba(239,68,68,0.15)',AR:'rgba(59,130,246,0.15)',WK:'rgba(249,115,22,0.15)'};
+  const badge=document.getElementById('player-role-badge');
+  badge.textContent={BAT:'BATSMAN',BOWL:'BOWLER',AR:'ALL-ROUNDER',WK:'WICKETKEEPER'}[p.role]||p.role;
+  badge.style.background=roleBg[p.role]||'rgba(90,97,128,0.2)';
+  badge.style.color=roleColors[p.role]||'#aaa';
+  badge.style.border=`0.5px solid ${roleColors[p.role]||'#aaa'}44`;
+  document.getElementById('player-name').textContent=p.name;
+  document.getElementById('player-country').textContent=p.country;
+  document.getElementById('player-base').textContent=fmtL(p.base);
+  const osWrap=document.getElementById('player-overseas-wrap');
+  osWrap.style.display=p.overseas?'':'none';
+  if(myRole==='owner') enableBidControls(true);
+}
+
+function setBid(amount, team, player){
+  const el=document.getElementById('bid-amount');
+  el.textContent=fmtL(amount);
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  const tn=document.getElementById('bid-team-name');
+  if(team){
+    const tm=teamMeta(team.id||team);
+    tn.innerHTML=`Highest Bid: <span class="bid-team-name" style="color:${tm.color}">${tm.abbr}</span>`;
+  } else {
+    tn.innerHTML=`<span style="color:var(--muted)">No bids yet — base price</span>`;
+  }
+}
+
+function renderBidIncrements(currentBid){
+  if(myRole!=='owner') return;
+  let inc;
+  if(currentBid<100) inc=10;
+  else if(currentBid<500) inc=25;
+  else inc=50;
+  const myTeam=state&&state.teams?state.teams.find(t=>t.id===myTeamId):null;
+  const purse=myTeam?myTeam.purse:0;
+  const bids=[currentBid+inc, currentBid+inc*2, currentBid+inc*4, currentBid+inc*8];
+  document.getElementById('bid-increments').innerHTML=bids.map(b=>{
+    const can=b<=purse;
+    return `<button class="inc-btn" ${can?`onclick="placeBid(${b})"`:'disabled'} ${!can?'title="Insufficient purse"':''}>${fmtL(b)}</button>`;
+  }).join('');
+}
+
+function placeBid(amount){ socket.emit('place_bid',{amount}); }
+function placeCustomBid(){
+  const v=parseInt(document.getElementById('custom-bid-val').value);
+  if(isNaN(v)||v<=0){showToast('Enter valid amount in Lakhs','error');return;}
+  socket.emit('place_bid',{amount:v});
+  document.getElementById('custom-bid-val').value='';
+}
+
+function enableBidControls(on){
+  document.getElementById('bid-controls').style.display=on&&myRole==='owner'?'flex':'none';
+}
+
+function enableAdminBtns(live){
+  document.getElementById('btn-start').disabled=live;
+  document.getElementById('btn-pause').disabled=!live;
+  document.getElementById('btn-next').disabled=!live;
+  document.getElementById('btn-sold').disabled=!live;
+  document.getElementById('btn-unsold').disabled=!live;
+}
+
+function showPauseResume(paused){
+  document.getElementById('btn-pause').style.display=paused?'none':'';
+  document.getElementById('btn-resume').style.display=paused?'':'none';
+}
+
+// Timer
+let timerInterval=null;
+function updateTimer(secs){
+  clearInterval(timerInterval);
+  const textEl=document.getElementById('timer-text');
+  const ringEl=document.getElementById('timer-ring');
+  const circ=276.46;
+  function setT(s){
+    s=Math.max(0,s);
+    textEl.textContent=s||'—';
+    const pct=timerMax>0?s/timerMax:0;
+    ringEl.style.strokeDashoffset=circ*(1-pct);
+    ringEl.style.stroke=s<=5?'#ef4444':s<=10?'#f97316':'#f0c040';
+  }
+  setT(secs);
+}
+
+// Log
+function prependLog(entry){
+  const el=document.getElementById('panel-log');
+  const div=document.createElement('div');
+  div.className=`log-entry log-${entry.type}`;
+  div.innerHTML=`<div class="le-msg">${entry.message}</div><div class="le-time">${fmtTime(entry.time)}</div>`;
+  el.insertBefore(div,el.firstChild);
+}
+
+// Squads
+function renderSquads(teams){
+  if(!teams) return;
+  const el=document.getElementById('panel-squad');
+  el.innerHTML=teams.map(t=>{
+    const m=teamMeta(t.id);
+    const squad=t.squad||[];
+    return `<div class="squad-team-section">
+      <div class="squad-team-header">
+        <div class="team-card-bar" style="background:${m.color};width:3px;height:14px;border-radius:1px;flex-shrink:0"></div>
+        <span class="squad-team-abbr" style="color:${m.color}">${t.abbr}</span>
+        <span style="font-size:10px;color:var(--muted)">${squad.length}/25 · ${fmtL(t.purse)} left</span>
+      </div>
+      ${squad.length?squad.map(p=>`<div class="squad-player-row">
+        <div><span class="squad-player-name">${p.name}</span></div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <span class="role-pill role-${p.role}">${p.role}</span>
+          <span class="squad-player-price">${fmtL(p.soldPrice||p.base)}</span>
+        </div>
+      </div>`).join(''):'<div class="squad-empty">No players yet</div>'}
+    </div>`;
+  }).join('');
+}
+
+// Users
+function renderUsers(users){
+  const el=document.getElementById('panel-users');
+  el.innerHTML='<div style="font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px">Connected Users</div>'+
+    (users.length?users.map(u=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:0.5px solid var(--border)">
+      <span><span style="display:inline-block;width:6px;height:6px;background:var(--green);border-radius:50%;margin-right:6px"></span>${u.name}</span>
+      <span style="font-size:11px;color:${u.role==='admin'?'var(--gold)':u.teamId?teamMeta(u.teamId).color:'var(--muted)'}">
+        ${u.role==='admin'?'ADMIN':u.teamId?teamMeta(u.teamId).abbr:'VIEWER'}
+      </span>
+    </div>`).join(''):'<div style="color:var(--muted);font-size:12px">No users yet</div>');
+}
+
+function renderLobbyUsers(users){
+  const el=document.getElementById('lobby-users-list');
+  const wrap=document.getElementById('lobby-online');
+  if(!users||!users.length){wrap.style.display='none';return;}
+  wrap.style.display='';
+  el.innerHTML=users.map(u=>`<span class="user-chip"><span class="dot"></span>${u.name} <span style="color:${u.role==='admin'?'var(--gold)':u.teamId?teamMeta(u.teamId).color:'var(--muted)'};font-size:10px">${u.role==='admin'?'ADMIN':u.teamId?teamMeta(u.teamId).abbr:'viewer'}</span></span>`).join('');
+}
+
+function updateHeaderCounts(){
+  if(!state||!state.teams) return;
+  const allPlayers=60;
+  const sold=state.purchases?state.purchases.length:state.teams.reduce((a,t)=>a+(t.squad?t.squad.length:0),0);
+  document.getElementById('h-sold').textContent=sold;
+  document.getElementById('h-remaining').textContent=Math.max(0,allPlayers-sold);
+}
+
+// Sold Overlay
+function showSoldOverlay(player, team, price, unsold){
+  const ov=document.getElementById('sold-overlay');
+  document.getElementById('sold-hammer').textContent=unsold?'❌':'🔨';
+  const title=document.getElementById('sold-title');
+  title.textContent=unsold?'UNSOLD':'SOLD!';
+  title.className='sold-title '+(unsold?'unsold':'sold');
+  document.getElementById('sold-player-name').textContent=player.name;
+  document.getElementById('sold-details').textContent=unsold?'No bids received.':`${team?team.abbr:'?'} · ${fmtL(price)}`;
+  ov.classList.add('show');
+  if(!unsold) spawnConfetti();
+  setTimeout(()=>{ ov.classList.remove('show'); document.getElementById('confetti-wrap').innerHTML=''; },3000);
+}
+
+function spawnConfetti(){
+  const wrap=document.getElementById('confetti-wrap');
+  wrap.innerHTML='';
+  const colors=['#f0c040','#22c55e','#3b82f6','#e91e8c','#f97316','#fff'];
+  for(let i=0;i<60;i++){
+    const c=document.createElement('div');
+    c.className='conf';
+    c.style.cssText=`left:${Math.random()*100}%;top:${-20-Math.random()*40}px;background:${colors[Math.floor(Math.random()*colors.length)]};width:${6+Math.random()*8}px;height:${6+Math.random()*8}px;animation-duration:${1.5+Math.random()*2}s;animation-delay:${Math.random()*0.5}s`;
+    wrap.appendChild(c);
+  }
+}
+
+// Results
+function showResults(s){
+  showScreen('results');
+  const grid=document.getElementById('results-grid');
+  grid.innerHTML=(s.teams||[]).map(t=>{
+    const m=teamMeta(t.id);
+    const squad=t.squad||[];
+    const spent=12000-t.purse;
+    return `<div class="result-team-card" style="border-color:${m.color}33">
+      <div style="position:absolute;left:0;top:0;bottom:0;width:4px;background:${m.color};border-radius:4px 0 0 4px"></div>
+      <div class="result-team-header">
+        <div>
+          <div class="result-team-abbr" style="color:${m.color}">${t.abbr}</div>
+          <div style="font-size:11px;color:var(--muted)">${m.name}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="result-purse-left">${fmtL(t.purse)} left</div>
+          <div style="font-size:10px;color:var(--muted)">Spent: ${fmtL(spent)}</div>
+        </div>
+      </div>
+      ${squad.length?squad.map(p=>`<div class="result-player-row">
+        <div style="display:flex;align-items:center;gap:6px">
+          <span class="role-pill role-${p.role}">${p.role}</span>
+          <span style="font-size:12px">${p.name}</span>
+          ${p.overseas?'<span style="font-size:9px;color:#7dd3fc">🌍</span>':''}
+        </div>
+        <span style="color:var(--green);font-size:12px;font-weight:500">${fmtL(p.soldPrice||0)}</span>
+      </div>`).join(''):`<div style="font-size:12px;color:var(--muted);padding:8px 0;font-style:italic">No players acquired</div>`}
+    </div>`;
+  }).join('');
+}
+
+// Tab switch (right panel)
+function switchTab(tab, btn){
+  activePanelTab=tab;
+  document.querySelectorAll('.log-tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.log-panel,.squad-panel').forEach(p=>p.classList.remove('active'));
+  if(tab==='log') document.getElementById('panel-log').classList.add('active');
+  else if(tab==='squad') document.getElementById('panel-squad').classList.add('active');
+  else document.getElementById('panel-users').classList.add('active');
+}
+
+function setStatusBadge(s){
+  const el=document.getElementById('auc-status-badge');
+  const labels={LIVE:'● LIVE',PAUSED:'⏸ PAUSED',LOBBY:'◌ LOBBY',DONE:'✓ COMPLETE'};
+  const cls={LIVE:'live',PAUSED:'paused',LOBBY:'lobby',DONE:'done'};
+  el.textContent=labels[s]||s;
+  el.className='auc-status-badge '+(cls[s]||'');
+}
+
+function showScreen(name){
+  document.getElementById('screen-lobby').classList.remove('show');
+  document.getElementById('screen-auction').classList.remove('show');
+  document.getElementById('screen-results').classList.remove('show');
+  document.getElementById('screen-'+name).classList.add('show');
+}
+
+function showToast(msg, type=''){
+  const el=document.getElementById('toast');
+  el.textContent=msg;
+  el.className='toast show '+(type||'');
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('show'),2800);
+}
+
+function confirmReset(){
+  if(confirm('Reset the entire auction? All bids and squads will be cleared.')) emit('reset_auction');
+}
+
+populateLobbyTeams();
+</script>
+</body>
+</html>
