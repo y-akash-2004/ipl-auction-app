@@ -445,7 +445,7 @@ function joinRoom(){
   const name = document.getElementById('inp-name').value.trim();
   const role = document.getElementById('inp-role').value;
   const teamId = document.getElementById('inp-team').value;
-  const server = document.getElementById('inp-server').value.trim() || 'http://localhost:3000';
+  const server = document.getElementById('inp-server').value.trim() || window.location.origin;
   if (!name){ showToast('Enter your name!','error'); return; }
   if (role==='owner' && !teamId){ showToast('Select a team!','error'); return; }
 
