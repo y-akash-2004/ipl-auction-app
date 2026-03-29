@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>IPL Auction 2025 — Live Room</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
 <style>
 :root{
   --gold:#f0c040;--gold2:#c9960c;
@@ -261,10 +261,7 @@ input,select{font-family:'DM Sans',sans-serif}
         <option value="">— Choose a team —</option>
       </select>
     </div>
-    <div class="form-row">
-      <label>Server URL</label>
-      <input id="inp-server" type="text" value="" placeholder="Leave blank for current server">
-    </div>
+
     <button class="join-btn" onclick="joinRoom()">ENTER AUCTION ROOM →</button>
   </div>
 
@@ -441,108 +438,352 @@ document.getElementById('inp-role').addEventListener('change', function(){
   document.getElementById('team-row').style.display = this.value === 'owner' ? '' : 'none';
 });
 
-function joinRoom(){
+function joinRoom() {
   const name = document.getElementById('inp-name').value.trim();
   const role = document.getElementById('inp-role').value;
   const teamId = document.getElementById('inp-team').value;
-  const server = document.getElementById('inp-server').value.trim() || window.location.origin;
-  if (!name){ showToast('Enter your name!','error'); return; }
-  if (role==='owner' && !teamId){ showToast('Select a team!','error'); return; }
+  // Always connect to the server that served this page (requires opening via http://localhost:3000)
+  const server = window.location.origin;
 
-  myRole = role; myTeamId = teamId||null; myName = name;
+  if (!name) {
+    showToast('Enter your name!', 'error');
+    return;
+  }
 
-  socket = io(server, { transports: ['websocket','polling'] });
+  if (role === 'owner' && !teamId) {
+    showToast('Select a team!', 'error');
+    return;
+  }
+
+  myRole = role;
+  myTeamId = teamId || null;
+  myName = name;
+
+  // Clean previous socket if user reconnects
+  if (socket) {
+    try {
+      socket.removeAllListeners();
+      socket.disconnect();
+    } catch (e) {
+      console.warn('Old socket cleanup failed:', e);
+    }
+  }
+
+  socket = io(server, {
+    transports: ['polling', 'websocket'], // polling first — works through Render's proxy
+    reconnection: true,
+    reconnectionAttempts: 10,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
+    timeout: 20000,
+    forceNew: true,
+    upgrade: true,          // try to upgrade polling → websocket after connect
+    rememberUpgrade: false  // don't assume websocket works on reconnect
+  });
 
   socket.on('connect', () => {
+    console.log('✅ Connected:', socket.id);
     socket.emit('join', { name, teamId: myTeamId, role });
   });
 
-  socket.on('connect_error', () => {
-    showToast('Cannot connect to server. Is it running?','error');
+  socket.on('connect_error', (err) => {
+    const msg = err?.message || String(err);
+    const transport = socket?.io?.engine?.transport?.name || 'unknown';
+    console.error('❌ connect_error:', msg, '| server:', server, '| transport:', transport, '| origin:', window.location.origin);
+    showToast('Cannot connect — check browser console (F12) for details.', 'error');
+  });
+
+  socket.on('disconnect', (reason) => {
+    console.warn('⚠️ Disconnected:', reason);
+    if (reason !== 'io client disconnect') {
+      showToast('Connection lost. Reconnecting...', 'error');
+    }
+  });
+
+  socket.on('reconnect', (attempt) => {
+    console.log('✅ Reconnected after', attempt, 'attempts');
+    showToast('Reconnected!', 'success');
+    // Re-sync state after reconnect
+    socket.emit('join', { name: myName, teamId: myTeamId, role: myRole });
+  });
+
+  socket.on('reconnect_failed', () => {
+    showToast('Could not reconnect. Please refresh the page.', 'error');
   });
 
   socket.on('join_result', (r) => {
-    if (r.error){ showToast(r.error,'error'); socket.disconnect(); return; }
+    if (!r || r.error) {
+      showToast(r?.error || 'Join failed', 'error');
+      if (socket) socket.disconnect();
+      return;
+    }
+
     showScreen('auction');
-    document.getElementById('h-my-team').textContent = myRole==='admin'?'ADMIN': myTeamId? `MY TEAM: ${teamMeta(myTeamId).abbr}` : 'VIEWER';
-    if (myRole==='admin') document.getElementById('admin-bar').style.display='flex';
-    if (myRole==='viewer') document.getElementById('viewer-info').style.display='';
-    showToast(`Joined as ${name} (${role})`,'success');
+
+    document.getElementById('h-my-team').textContent =
+      myRole === 'admin'
+        ? 'ADMIN'
+        : myTeamId
+        ? `MY TEAM: ${teamMeta(myTeamId).abbr}`
+        : 'VIEWER';
+
+    document.getElementById('admin-bar').style.display =
+      myRole === 'admin' ? 'flex' : 'none';
+
+    document.getElementById('viewer-info').style.display =
+      myRole === 'viewer' ? '' : 'none';
+
+    showToast(`Joined as ${name} (${role})`, 'success');
   });
 
-  socket.on('state_sync', (s) => { state=s; applyState(s); });
-  socket.on('teams_updated', (teams) => { if(state){state.teams=teams;} renderTeams(teams); renderSquads(teams); });
-  socket.on('users_updated', (users) => { renderUsers(users); renderLobbyUsers(users); });
-  socket.on('auction_started', (s) => { state=s; applyState(s); setStatusBadge('LIVE'); enableAdminBtns(true); showToast('🔨 Auction started!','success'); });
-  socket.on('auction_paused',  (s) => { setStatusBadge('PAUSED'); showPauseResume(true); showToast('⏸ Auction paused'); });
-  socket.on('auction_resumed', (s) => { setStatusBadge('LIVE');  showPauseResume(false); showToast('▶ Resumed'); });
-  socket.on('auction_reset',   (s) => { state=s; applyState(s); showScreen('auction'); });
-  socket.on('auction_completed',(s) => { state=s; setStatusBadge('DONE'); showResults(s); });
+  socket.on('state_sync', (s) => {
+    try {
+      state = s;
+      applyState(s);
+    } catch (e) {
+      console.error('state_sync error:', e);
+    }
+  });
+
+  socket.on('teams_updated', (teams) => {
+    try {
+      if (state) state.teams = teams;
+      renderTeams(teams);
+      renderSquads(teams);
+    } catch (e) {
+      console.error('teams_updated error:', e);
+    }
+  });
+
+  socket.on('users_updated', (users) => {
+    try {
+      renderUsers(users);
+      renderLobbyUsers(users);
+    } catch (e) {
+      console.error('users_updated error:', e);
+    }
+  });
+
+  socket.on('auction_started', (s) => {
+    try {
+      state = s;
+      applyState(s);
+      showToast('🔨 Auction started!', 'success');
+    } catch (e) {
+      console.error('auction_started error:', e);
+    }
+  });
+
+  socket.on('auction_paused', (s) => {
+    try {
+      if (s) state = s;
+      setStatusBadge('PAUSED');
+      showPauseResume(true);
+      if (myRole === 'admin') {
+        document.getElementById('btn-pause').disabled = true;
+        document.getElementById('btn-sold').disabled = true;
+        document.getElementById('btn-unsold').disabled = true;
+        document.getElementById('btn-next').disabled = true;
+      }
+      showToast('⏸ Auction paused');
+    } catch (e) {
+      console.error('auction_paused error:', e);
+    }
+  });
+
+  socket.on('auction_resumed', (s) => {
+    try {
+      if (s) state = s;
+      setStatusBadge('LIVE');
+      showPauseResume(false);
+      if (myRole === 'admin' && state && state.currentPlayer) {
+        document.getElementById('btn-sold').disabled = false;
+        document.getElementById('btn-unsold').disabled = false;
+        document.getElementById('btn-next').disabled = false;
+      }
+      showToast('▶ Resumed');
+    } catch (e) {
+      console.error('auction_resumed error:', e);
+    }
+  });
+
+  socket.on('auction_reset', (s) => {
+    try {
+      state = s;
+      showScreen('auction');
+      // Re-show admin bar (screen switch hides nothing, but state needs reset)
+      if (myRole === 'admin') {
+        document.getElementById('admin-bar').style.display = 'flex';
+      }
+      // Clear log panel so applyState repopulates it
+      document.getElementById('panel-log').innerHTML = '';
+      applyState(s);
+      showToast('🔄 Auction reset.', '');
+    } catch (e) {
+      console.error('auction_reset error:', e);
+    }
+  });
+
+  socket.on('auction_completed', (s) => {
+    try {
+      state = s;
+      setStatusBadge('DONE');
+      showResults(s);
+    } catch (e) {
+      console.error('auction_completed error:', e);
+    }
+  });
 
   socket.on('player_changed', (data) => {
-    renderPlayer(data.player);
-    setBid(data.currentBid, null, data.player);
-    renderBidIncrements(data.currentBid);
-    document.getElementById('no-player').style.display='none';
-    document.getElementById('player-stage').style.display='flex';
-    if(myRole==='admin'){
-      document.getElementById('btn-sold').disabled=false;
-      document.getElementById('btn-unsold').disabled=false;
-      document.getElementById('btn-next').disabled=false;
+    try {
+      renderPlayer(data.player);
+      setBid(data.currentBid, null, data.player);
+      renderBidIncrements(data.currentBid);
+
+      document.getElementById('no-player').style.display = 'none';
+      document.getElementById('player-stage').style.display = 'flex';
+
+      if (myRole === 'admin') {
+        document.getElementById('btn-sold').disabled = false;
+        document.getElementById('btn-unsold').disabled = false;
+        document.getElementById('btn-next').disabled = false;
+      }
+
+      timerMax = 20;
+    } catch (e) {
+      console.error('player_changed error:', e);
     }
-    timerMax=20;
   });
 
   socket.on('bid_updated', (data) => {
-    setBid(data.currentBid, data.team, null);
-    renderBidIncrements(data.currentBid);
-    renderTeams(state?.teams);
-    flashTeam(data.team.id);
+    try {
+      setBid(data.currentBid, data.team, null);
+      renderBidIncrements(data.currentBid);
+      if (state?.teams) renderTeams(state.teams);
+      if (data.team?.id) flashTeam(data.team.id);
+    } catch (e) {
+      console.error('bid_updated error:', e);
+    }
   });
 
   socket.on('timer_updated', (data) => {
-    updateTimer(data.seconds);
+    try {
+      updateTimer(data.seconds);
+    } catch (e) {
+      console.error('timer_updated error:', e);
+    }
   });
 
   socket.on('player_sold', (data) => {
-    showSoldOverlay(data.player, data.team, data.price, false);
-    if(state) { const t=state.teams.find(x=>x.id===data.team.id); if(t){t.purse=data.team.purse;t.squad=data.team.squad;t.overseasCount=data.team.overseasCount;} }
-    updateHeaderCounts();
+    try {
+      showSoldOverlay(data.player, data.team, data.price, false);
+
+      if (state && state.teams) {
+        const t = state.teams.find(x => x.id === data.team.id);
+        if (t) {
+          t.purse = data.team.purse;
+          t.squad = data.team.squad;
+          t.overseasCount = data.team.overseasCount;
+        }
+      }
+
+      updateHeaderCounts();
+    } catch (e) {
+      console.error('player_sold error:', e);
+    }
   });
 
   socket.on('player_unsold', (data) => {
-    showSoldOverlay(data.player, null, 0, true);
-    updateHeaderCounts();
+    try {
+      showSoldOverlay(data.player, null, 0, true);
+      updateHeaderCounts();
+    } catch (e) {
+      console.error('player_unsold error:', e);
+    }
   });
 
-  socket.on('log_event', (entry) => { prependLog(entry); });
-  socket.on('bid_result', (r) => { if(r.error) showToast(r.error,'error'); });
-  socket.on('action_result', (r) => { if(r.error) showToast(r.error,'error'); });
+  socket.on('log_event', (entry) => {
+    try {
+      prependLog(entry);
+    } catch (e) {
+      console.error('log_event error:', e);
+    }
+  });
+
+  socket.on('bid_result', (r) => {
+    if (r?.error) showToast(r.error, 'error');
+  });
+
+  socket.on('action_result', (r) => {
+    if (r?.error) showToast(r.error, 'error');
+  });
 }
+function applyState(s) {
+  if (!s) return;
+  state = s;
 
-function emit(ev, data={}){ if(socket) socket.emit(ev,data); }
+  // Status badge
+  const badgeMap = { LIVE: 'LIVE', PAUSED: 'PAUSED', LOBBY: 'LOBBY', COMPLETED: 'DONE' };
+  setStatusBadge(badgeMap[s.status] || s.status);
 
-function applyState(s){
-  renderTeams(s.teams);
-  renderSquads(s.teams);
-  renderUsers(s.connectedUsers||[]);
-  if(s.status==='LIVE') setStatusBadge('LIVE');
-  else if(s.status==='PAUSED') setStatusBadge('PAUSED');
-  else if(s.status==='COMPLETED') { setStatusBadge('DONE'); showResults(s); return; }
-  else setStatusBadge('LOBBY');
-  if(s.currentPlayer){
-    renderPlayer(s.currentPlayer);
-    setBid(s.currentBid, s.currentBidTeamId?{id:s.currentBidTeamId,...teamMeta(s.currentBidTeamId)}:null, s.currentPlayer);
-    renderBidIncrements(s.currentBid);
-    document.getElementById('no-player').style.display='none';
-    document.getElementById('player-stage').style.display='flex';
-    updateTimer(s.timerSeconds||0);
-    if(s.status==='LIVE' && myRole==='owner') enableBidControls(true);
+  // Admin buttons
+  if (myRole === 'admin') {
+    const live = s.status === 'LIVE';
+    const paused = s.status === 'PAUSED';
+    enableAdminBtns(live);
+    showPauseResume(paused);
+    // Start btn: only enabled in LOBBY or PAUSED
+    document.getElementById('btn-start').disabled = (s.status === 'LIVE' || s.status === 'COMPLETED');
   }
-  updateHeaderCounts();
-  if(s.logs) s.logs.slice().reverse().forEach(e=>prependLog(e));
-  if(myRole==='admin' && s.status==='LIVE') enableAdminBtns(true);
-  if(s.status==='PAUSED') showPauseResume(true);
+
+  // Bid controls for owners
+  if (myRole === 'owner') {
+    enableBidControls(s.status === 'LIVE' && !!s.currentPlayer);
+  }
+
+  // Render teams
+  if (s.teams) {
+    renderTeams(s.teams);
+    renderSquads(s.teams);
+  }
+
+  // Render current player if one is active
+  if (s.currentPlayer) {
+    document.getElementById('no-player').style.display = 'none';
+    document.getElementById('player-stage').style.display = 'flex';
+    renderPlayer(s.currentPlayer);
+    setBid(s.currentBid, s.currentBidTeamId ? { id: s.currentBidTeamId } : null, s.currentPlayer);
+    renderBidIncrements(s.currentBid);
+    updateTimer(s.timerSeconds || 0);
+    timerMax = 20;
+
+    if (myRole === 'admin') {
+      document.getElementById('btn-sold').disabled = false;
+      document.getElementById('btn-unsold').disabled = false;
+      document.getElementById('btn-next').disabled = false;
+    }
+  } else {
+    document.getElementById('no-player').style.display = 'flex';
+    document.getElementById('player-stage').style.display = 'none';
+  }
+
+  // Render logs
+  const logEl = document.getElementById('panel-log');
+  if (s.logs && logEl.childElementCount === 0) {
+    logEl.innerHTML = '';
+    s.logs.forEach(e => prependLog(e));
+  }
+
+  // Header counts
+  if (s.purchases) {
+    document.getElementById('h-sold').textContent = s.purchases.length;
+    document.getElementById('h-remaining').textContent = Math.max(0, (s.totalPlayers || 60) - s.purchases.length);
+  }
+
+  // Users
+  if (s.connectedUsers) {
+    renderUsers(s.connectedUsers);
+  }
 }
 
 function renderTeams(teams){
@@ -628,11 +869,14 @@ function enableBidControls(on){
 }
 
 function enableAdminBtns(live){
-  document.getElementById('btn-start').disabled=live;
-  document.getElementById('btn-pause').disabled=!live;
-  document.getElementById('btn-next').disabled=!live;
-  document.getElementById('btn-sold').disabled=!live;
-  document.getElementById('btn-unsold').disabled=!live;
+  document.getElementById('btn-start').disabled = live;
+  document.getElementById('btn-pause').disabled = !live;
+  // sold/unsold/next only enabled once a player is active (player_changed sets them)
+  if (!live) {
+    document.getElementById('btn-next').disabled = true;
+    document.getElementById('btn-sold').disabled = true;
+    document.getElementById('btn-unsold').disabled = true;
+  }
 }
 
 function showPauseResume(paused){
@@ -808,6 +1052,14 @@ function showToast(msg, type=''){
   el.className='toast show '+(type||'');
   clearTimeout(el._t);
   el._t=setTimeout(()=>el.classList.remove('show'),2800);
+}
+
+function emit(event, data) {
+  if (!socket || !socket.connected) {
+    showToast('Not connected to server.', 'error');
+    return;
+  }
+  socket.emit(event, data);
 }
 
 function confirmReset(){
